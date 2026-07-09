@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.booth.mapper.AreaMapper">
+    <select id="selectByStoreId" resultType="com.example.booth.entity.Area">
+        SELECT * FROM area WHERE store_id = #{storeId} AND is_deleted = 0 ORDER BY id
+    </select>
+</mapper>

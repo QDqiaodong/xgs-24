@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.booth.mapper.TransferRecordMapper">
+    <select id="selectByBoothNo" resultType="com.example.booth.entity.TransferRecord">
+        SELECT * FROM transfer_record WHERE booth_no = #{boothNo} ORDER BY transfer_date DESC
+    </select>
+    
+    <select id="selectByStoreId" resultType="com.example.booth.entity.TransferRecord">
+        SELECT * FROM transfer_record WHERE from_store_id = #{storeId} OR to_store_id = #{storeId} ORDER BY transfer_date DESC
+    </select>
+    
+    <select id="selectWithNames" resultType="com.example.booth.entity.TransferRecord">
+        SELECT tr.*, fs.store_name as from_store_name, fa.area_name as from_area_name,
+               ts.store_name as to_store_name, ta.area_name as to_area_name,
+               b.material as booth_material, b.dimensions as booth_dimensions
+        FROM transfer_record tr
+        LEFT JOIN store fs ON tr.from_store_id = fs.id
+        LEFT JOIN area fa ON tr.from_area_id = fa.id
+        LEFT JOIN store ts ON tr.to_store_id = ts.id
+        LEFT JOIN area ta ON tr.to_area_id = ta.id
+        LEFT JOIN booth b ON tr.booth_no = b.booth_no
+        WHERE 1=1
+        <if test="boothNo != null and boothNo != ''">
+            AND tr.booth_no = #{boothNo}
+        </if>
+        <if test="storeId != null">
+            AND (tr.from_store_id = #{storeId} OR tr.to_store_id = #{storeId})
+        </if>
+        ORDER BY tr.transfer_date DESC
+    </select>
+</mapper>
