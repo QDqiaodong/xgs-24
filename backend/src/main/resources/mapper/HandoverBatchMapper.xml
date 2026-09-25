@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.booth.mapper.HandoverBatchMapper">
+
+    <select id="selectByIdForUpdate" resultType="com.example.booth.entity.HandoverBatch">
+        SELECT * FROM handover_batch WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="selectBatchList" resultType="com.example.booth.entity.HandoverBatch">
+        SELECT hb.*,
+               fs.store_name AS from_store_name,
+               ts.store_name AS to_store_name
+        FROM handover_batch hb
+        LEFT JOIN store fs ON hb.from_store_id = fs.id
+        LEFT JOIN store ts ON hb.to_store_id = ts.id
+        WHERE 1=1
+        <if test="fromStoreId != null">
+            AND hb.from_store_id = #{fromStoreId}
+        </if>
+        <if test="toStoreId != null">
+            AND hb.to_store_id = #{toStoreId}
+        </if>
+        <if test="status != null and status != ''">
+            AND hb.status = #{status}
+        </if>
+        ORDER BY hb.created_at DESC, hb.id DESC
+    </select>
+
+    <select id="selectDetailById" resultType="com.example.booth.entity.HandoverBatch">
+        SELECT hb.*,
+               fs.store_name AS from_store_name,
+               ts.store_name AS to_store_name
+        FROM handover_batch hb
+        LEFT JOIN store fs ON hb.from_store_id = fs.id
+        LEFT JOIN store ts ON hb.to_store_id = ts.id
+        WHERE hb.id = #{id}
+    </select>
+</mapper>

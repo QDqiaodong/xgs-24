@@ -7,7 +7,8 @@ import {
   Monitor as Armchair,
   RefreshRight,
   Menu,
-  Close
+  Close,
+  Box
 } from '@element-plus/icons-vue'
 
 const router = useRouter()
@@ -18,7 +19,8 @@ const menuItems = [
   { path: '/', name: '仪表盘', icon: Monitor },
   { path: '/stores', name: '门店区域管理', icon: Shop },
   { path: '/booths', name: '卡座管理', icon: Armchair },
-  { path: '/transfer', name: '调配登记', icon: RefreshRight }
+  { path: '/transfer', name: '调配登记', icon: RefreshRight },
+  { path: '/handover', name: '交接批次', icon: Box }
 ]
 
 const toggleCollapse = () => {

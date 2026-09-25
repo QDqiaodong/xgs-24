@@ -3,12 +3,14 @@
 <mapper namespace="com.example.booth.mapper.BoothMapper">
     <select id="selectWithNames" resultType="com.example.booth.entity.Booth">
         SELECT b.*, cs.store_name as current_store_name, ca.area_name as current_area_name,
-               ist.store_name as initial_store_name, ia.area_name as initial_area_name
+               ist.store_name as initial_store_name, ia.area_name as initial_area_name,
+               hb.batch_no as active_batch_no
         FROM booth b
         LEFT JOIN store cs ON b.current_store_id = cs.id
         LEFT JOIN area ca ON b.current_area_id = ca.id
         LEFT JOIN store ist ON b.initial_store_id = ist.id
         LEFT JOIN area ia ON b.initial_area_id = ia.id
+        LEFT JOIN handover_batch hb ON b.active_batch_id = hb.id
         WHERE b.is_deleted = 0
         <if test="storeId != null">
             AND b.current_store_id = #{storeId}
@@ -17,6 +19,27 @@
             AND (b.booth_no LIKE CONCAT('%', #{keyword}, '%') OR b.material LIKE CONCAT('%', #{keyword}, '%'))
         </if>
         ORDER BY b.created_at DESC
+    </select>
+
+    <select id="selectByBoothNosForUpdate" resultType="com.example.booth.entity.Booth">
+        SELECT * FROM booth
+        WHERE booth_no IN
+        <foreach collection="boothNos" item="boothNo" open="(" separator="," close=")">
+            #{boothNo}
+        </foreach>
+        AND is_deleted = 0
+        ORDER BY id
+        FOR UPDATE
+    </select>
+
+    <select id="selectByIdsForUpdate" resultType="com.example.booth.entity.Booth">
+        SELECT * FROM booth
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY id
+        FOR UPDATE
     </select>
     
     <select id="selectByBoothNo" resultType="com.example.booth.entity.Booth">

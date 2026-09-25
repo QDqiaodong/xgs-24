@@ -12,13 +12,16 @@
     <select id="selectWithNames" resultType="com.example.booth.entity.TransferRecord">
         SELECT tr.*, fs.store_name as from_store_name, fa.area_name as from_area_name,
                ts.store_name as to_store_name, ta.area_name as to_area_name,
-               b.material as booth_material, b.dimensions as booth_dimensions
+               b.material as booth_material, b.dimensions as booth_dimensions,
+               hb.batch_no as handover_batch_no, hi.result as handover_result
         FROM transfer_record tr
         LEFT JOIN store fs ON tr.from_store_id = fs.id
         LEFT JOIN area fa ON tr.from_area_id = fa.id
         LEFT JOIN store ts ON tr.to_store_id = ts.id
         LEFT JOIN area ta ON tr.to_area_id = ta.id
         LEFT JOIN booth b ON tr.booth_no = b.booth_no
+        LEFT JOIN handover_batch hb ON tr.handover_batch_id = hb.id
+        LEFT JOIN handover_item hi ON tr.handover_item_id = hi.id
         WHERE 1=1
         <if test="boothNo != null and boothNo != ''">
             AND tr.booth_no = #{boothNo}
@@ -26,6 +29,6 @@
         <if test="storeId != null">
             AND (tr.from_store_id = #{storeId} OR tr.to_store_id = #{storeId})
         </if>
-        ORDER BY tr.transfer_date DESC
+        ORDER BY tr.transfer_date DESC, tr.id DESC
     </select>
 </mapper>

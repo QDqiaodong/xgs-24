@@ -11,10 +11,16 @@ request.interceptors.response.use(
     if (res.code === 200) {
       return res.data
     }
-    return Promise.reject(new Error(res.message || 'Error'))
+    const err: any = new Error(res.message || 'Error')
+    err.code = res.code
+    return Promise.reject(err)
   },
   (error) => {
-    return Promise.reject(error)
+    // 后端业务异常以 HTTP 409(并发冲突)/400(规则校验) 返回，保留 code 供页面区分处理
+    const res = error.response?.data
+    const err: any = new Error(res?.message || error.message || '网络异常')
+    err.code = res?.code ?? (error.response?.status || 500)
+    return Promise.reject(err)
   }
 )
 
@@ -42,10 +48,13 @@ export interface Booth {
   material: string
   dimensions: string
   imageUrl: string
+  status: 'IN_USE' | 'UNDER_REPAIR' | 'DEACTIVATED' | string
   currentStoreId: number
   currentAreaId: number
   initialStoreId: number
   initialAreaId: number
+  activeBatchId?: number | null
+  activeBatchNo?: string | null
   currentStoreName?: string
   currentAreaName?: string
   initialStoreName?: string
@@ -62,10 +71,73 @@ export interface TransferRecord {
   transferDate: string
   remark: string
   operator: string
+  handoverBatchId?: number | null
+  handoverItemId?: number | null
+  handoverBatchNo?: string | null
+  handoverResult?: 'ACCEPTED' | 'REJECTED' | null
   fromStoreName?: string
   fromAreaName?: string
   toStoreName?: string
   toAreaName?: string
+}
+
+export type BatchStatus = 'PENDING' | 'IN_TRANSIT' | 'CLOSED' | 'WITHDRAWN'
+export type ItemResult = 'ACCEPTED' | 'REJECTED'
+export type CloseResult = 'ALL_ACCEPTED' | 'ALL_REJECTED' | 'PARTIAL'
+
+export interface HandoverItem {
+  id: number
+  batchId: number
+  boothId: number
+  boothNo: string
+  fromStoreId: number
+  fromAreaId?: number | null
+  boothStatusSnapshot: string
+  result?: ItemResult | null
+  toAreaId?: number | null
+  rejectReason?: string | null
+  verifiedBy?: string | null
+  verifiedAt?: string | null
+  finalStoreId?: number | null
+  finalAreaId?: number | null
+  itemVersion: number
+  material?: string
+  dimensions?: string
+  fromStoreName?: string
+  fromAreaName?: string
+  toStoreName?: string
+  toAreaName?: string
+  finalStoreName?: string
+  finalAreaName?: string
+  batchInitiatedAt?: string
+  batchStatus?: BatchStatus
+  batchNo?: string
+}
+
+export interface HandoverBatch {
+  id: number
+  batchNo: string
+  fromStoreId: number
+  toStoreId: number
+  status: BatchStatus
+  closeResult?: CloseResult | null
+  totalCount: number
+  processedCount: number
+  acceptedCount: number
+  rejectedCount: number
+  remark?: string | null
+  initiatedBy: string
+  issuedBy?: string | null
+  closedBy?: string | null
+  withdrawnBy?: string | null
+  version: number
+  initiatedAt: string
+  issuedAt?: string | null
+  closedAt?: string | null
+  withdrawnAt?: string | null
+  fromStoreName?: string
+  toStoreName?: string
+  items?: HandoverItem[]
 }
 
 export interface StatisticsOverview {
@@ -110,8 +182,53 @@ export const transferApi = {
   getByBoothNo: (boothNo: string) => request.get(`/transfers/booth/${boothNo}`) as Promise<TransferRecord[]>,
   getByStoreId: (storeId: number) => request.get(`/transfers/store/${storeId}`) as Promise<TransferRecord[]>,
   create: (data: Partial<TransferRecord>) => request.post('/transfers', data) as Promise<TransferRecord>,
-  batchTransfer: (data: { boothNos: string[], toStoreId: number, toAreaId?: number, remark?: string, operator?: string }) => 
+  batchTransfer: (data: { boothNos: string[], toStoreId: number, toAreaId?: number, remark?: string, operator?: string }) =>
     request.post('/transfers/batch', data) as Promise<void>
+}
+
+export const handoverApi = {
+  list: (params: { fromStoreId?: number, toStoreId?: number, status?: string }) =>
+    request.get('/handover-batches', { params }) as Promise<HandoverBatch[]>,
+  detail: (batchId: number) => request.get(`/handover-batches/${batchId}`) as Promise<HandoverBatch>,
+  create: (data: { boothNos: string[], toStoreId: number, remark?: string, operator?: string }) =>
+    request.post('/handover-batches', data) as Promise<HandoverBatch>,
+  issue: (batchId: number, operator?: string) =>
+    request.post(`/handover-batches/${batchId}/issue`, { operator }) as Promise<HandoverBatch>,
+  withdraw: (batchId: number, operator?: string) =>
+    request.post(`/handover-batches/${batchId}/withdraw`, { operator }) as Promise<void>,
+  verify: (batchId: number, itemId: number, data: {
+    result: 'ACCEPTED' | 'REJECTED', toAreaId?: number, rejectReason?: string, operator?: string
+  }) => request.post(`/handover-batches/${batchId}/items/${itemId}/verify`, data) as Promise<HandoverBatch>,
+  itemsByBooth: (boothNo: string) =>
+    request.get(`/handover-batches/items/by-booth/${encodeURIComponent(boothNo)}`) as Promise<HandoverItem[]>
+}
+
+export const batchStatusText = (status?: string): string => {
+  switch (status) {
+    case 'PENDING': return '待发出'
+    case 'IN_TRANSIT': return '待接收'
+    case 'CLOSED': return '已收口'
+    case 'WITHDRAWN': return '已撤回'
+    default: return '-'
+  }
+}
+
+export const closeResultText = (result?: string | null): string => {
+  switch (result) {
+    case 'ALL_ACCEPTED': return '全部接收'
+    case 'ALL_REJECTED': return '全部拒收'
+    case 'PARTIAL': return '部分完成'
+    default: return '-'
+  }
+}
+
+export const boothStatusText = (status?: string | null): string => {
+  switch (status) {
+    case 'IN_USE': return '在用'
+    case 'UNDER_REPAIR': return '维修中'
+    case 'DEACTIVATED': return '已停用'
+    default: return '在用'
+  }
 }
 
 export const statisticsApi = {

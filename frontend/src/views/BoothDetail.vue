@@ -1,20 +1,34 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { boothApi, transferApi, type Booth, type TransferRecord } from '@/api'
+import {
+  boothApi,
+  transferApi,
+  handoverApi,
+  boothStatusText,
+  batchStatusText,
+  type Booth,
+  type TransferRecord,
+  type HandoverItem
+} from '@/api'
 import {
   ArrowLeft,
   Monitor as Armchair,
   MapLocation,
   Calendar,
   User,
-  RefreshRight
+  RefreshRight,
+  Box,
+  CircleCheck,
+  CircleClose,
+  Document
 } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
 const booth = ref<Booth | null>(null)
 const transferHistory = ref<TransferRecord[]>([])
+const handoverItems = ref<HandoverItem[]>([])
 const searchBoothNo = ref('')
 const searchResult = ref<Booth | null>(null)
 
@@ -26,13 +40,18 @@ const loadBooth = async () => {
   const id = Number(route.params.id)
   booth.value = await boothApi.getById(id)
   if (booth.value) {
-    transferHistory.value = await transferApi.getByBoothNo(booth.value.boothNo)
+    const [history, handovers] = await Promise.all([
+      transferApi.getByBoothNo(booth.value.boothNo),
+      handoverApi.itemsByBooth(booth.value.boothNo)
+    ])
+    transferHistory.value = history
+    handoverItems.value = handovers
   }
 }
 
 const handleSearch = async () => {
   if (!searchBoothNo.value.trim()) return
-  
+
   try {
     searchResult.value = await boothApi.getByNo(searchBoothNo.value.trim())
     if (searchResult.value) {
@@ -45,6 +64,11 @@ const handleSearch = async () => {
 
 const goBack = () => {
   router.push('/booths')
+}
+
+const formatTime = (t?: string | null) => {
+  if (!t) return '-'
+  return t.replace('T', ' ').slice(0, 19)
 }
 </script>
 
@@ -135,6 +159,68 @@ const goBack = () => {
         
         <div class="bg-white rounded-lg card-shadow p-6">
           <h3 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+            <Box class="w-5 h-5 text-primary-600" />
+            所属交接批次
+          </h3>
+
+          <div v-if="handoverItems.length > 0" class="space-y-3">
+            <div
+              v-for="item in handoverItems"
+              :key="item.id"
+              class="border rounded-lg p-4 hover:shadow-sm transition-shadow cursor-pointer"
+              @click="router.push(`/handover/${item.batchId}`)"
+            >
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="font-medium text-primary-700">{{ item.batchNo }}</span>
+                  <span class="px-1.5 py-0.5 rounded text-xs bg-gray-100 text-gray-600">
+                    {{ batchStatusText(item.batchStatus) }}
+                  </span>
+                </div>
+                <span
+                  v-if="item.result === 'ACCEPTED'"
+                  class="inline-flex items-center gap-1 text-xs text-green-700 bg-green-100 px-2 py-0.5 rounded"
+                >
+                  <CircleCheck class="w-3.5 h-3.5" /> 批次内接收
+                </span>
+                <span
+                  v-else-if="item.result === 'REJECTED'"
+                  class="inline-flex items-center gap-1 text-xs text-red-700 bg-red-100 px-2 py-0.5 rounded"
+                >
+                  <CircleClose class="w-3.5 h-3.5" /> 批次内拒收
+                </span>
+                <span v-else class="text-xs text-orange-700 bg-orange-100 px-2 py-0.5 rounded">待核验</span>
+              </div>
+
+              <div class="mt-2 text-sm text-gray-600 flex items-center gap-3 flex-wrap">
+                <span>{{ item.fromStoreName }} / {{ item.fromAreaName || '未分区' }}</span>
+                <span>→</span>
+                <span>{{ item.toStoreName }}</span>
+              </div>
+
+              <div class="mt-2 text-xs text-gray-500 space-y-0.5">
+                <div>发起：{{ formatTime(item.batchInitiatedAt) }}（来源快照状态：{{ boothStatusText(item.boothStatusSnapshot) }}）</div>
+                <div v-if="item.verifiedAt">
+                  核验：{{ formatTime(item.verifiedAt) }} · {{ item.verifiedBy }}
+                </div>
+                <div v-if="item.result === 'REJECTED' && item.rejectReason" class="text-red-600">
+                  拒收原因：{{ item.rejectReason }}
+                </div>
+                <div v-if="item.result">
+                  最终去向：{{ item.finalStoreName }} / {{ item.finalAreaName || '未分区' }}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-else class="text-center py-8 text-gray-400">
+            <Box class="w-10 h-10 mx-auto mb-3 opacity-50" />
+            <p>该卡座未参与过交接批次（历史单件调配见下方记录）</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-lg card-shadow p-6">
+          <h3 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
             <RefreshRight class="w-5 h-5 text-primary-600" />
             调配历史记录
           </h3>
@@ -161,6 +247,14 @@ const goBack = () => {
                   <div class="flex items-center justify-between mb-2">
                     <span class="text-sm font-medium text-gray-500">
                       第 {{ transferHistory.length - index }} 次调配
+                      <span
+                        v-if="record.handoverBatchNo"
+                        class="ml-2 inline-flex items-center gap-1 text-xs text-primary-700 bg-primary-100 px-1.5 py-0.5 rounded cursor-pointer hover:bg-primary-200"
+                        @click.stop="router.push(`/handover/${record.handoverBatchId}`)"
+                      >
+                        <Box class="w-3 h-3" /> 批次 {{ record.handoverBatchNo }}
+                        （{{ record.handoverResult === 'ACCEPTED' ? '接收' : record.handoverResult === 'REJECTED' ? '拒收' : '' }}）
+                      </span>
                     </span>
                     <span class="text-sm text-gray-400">{{ record.transferDate }}</span>
                   </div>
@@ -183,7 +277,7 @@ const goBack = () => {
                   
                   <div v-if="record.remark" class="mt-3 pt-3 border-t border-gray-200">
                     <div class="flex items-center gap-2 text-sm text-gray-600">
-                      <FileText class="w-4 h-4" />
+                      <Document class="w-4 h-4" />
                       <span>{{ record.remark }}</span>
                     </div>
                   </div>
@@ -207,25 +301,39 @@ const goBack = () => {
       <div class="space-y-6">
         <div class="bg-gradient-to-br from-primary-600 to-primary-800 rounded-lg p-6 text-white">
           <h3 class="text-lg font-semibold mb-4">快速操作</h3>
-          <button 
+          <button
+            v-if="booth.activeBatchId"
+            @click="router.push(`/handover/${booth.activeBatchId}`)"
+            class="w-full py-3 mb-2 bg-white text-primary-700 rounded-lg font-medium hover:bg-gray-100 transition-colors flex items-center justify-center gap-2"
+          >
+            <Box class="w-4 h-4" /> 查看所属批次{{ booth.activeBatchNo ? '（' + booth.activeBatchNo + '）' : '' }}
+          </button>
+          <button
             @click="router.push({ path: '/transfer', query: { boothNos: booth?.boothNo } })"
             class="w-full py-3 bg-white text-primary-700 rounded-lg font-medium hover:bg-gray-100 transition-colors"
           >
-            发起调配
+            发起单件调配
           </button>
         </div>
-        
+
         <div class="bg-white rounded-lg card-shadow p-6">
           <h3 class="text-lg font-semibold text-gray-800 mb-4">资产信息</h3>
           <div class="space-y-3">
             <div class="flex justify-between py-2 border-b border-gray-100">
-              <span class="text-gray-500">状态</span>
+              <span class="text-gray-500">卡座状态</span>
               <span :class="[
                 'px-2 py-1 rounded text-sm',
-                transferHistory.length > 0 ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'
+                booth.status === 'UNDER_REPAIR' ? 'bg-orange-100 text-orange-700'
+                  : booth.status === 'DEACTIVATED' ? 'bg-gray-200 text-gray-600'
+                  : 'bg-green-100 text-green-700'
               ]">
-                {{ transferHistory.length > 0 ? '已调配' : '未调配' }}
+                {{ boothStatusText(booth.status) }}
               </span>
+            </div>
+            <div class="flex justify-between py-2 border-b border-gray-100">
+              <span class="text-gray-500">交接批次</span>
+              <span v-if="booth.activeBatchId" class="text-orange-600 text-sm">批次处理中</span>
+              <span v-else class="text-gray-400 text-sm">无</span>
             </div>
             <div class="flex justify-between py-2 border-b border-gray-100">
               <span class="text-gray-500">调配次数</span>
@@ -233,7 +341,7 @@ const goBack = () => {
             </div>
             <div class="flex justify-between py-2">
               <span class="text-gray-500">当前位置</span>
-              <span class="font-medium text-gray-800">{{ booth.currentStoreName }} / {{ booth.currentAreaName }}</span>
+              <span class="font-medium text-gray-800 text-right">{{ booth.currentStoreName }} / {{ booth.currentAreaName || '未分区' }}</span>
             </div>
           </div>
         </div>

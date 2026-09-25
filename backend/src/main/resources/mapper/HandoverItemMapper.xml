@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.booth.mapper.HandoverItemMapper">
+
+    <select id="selectByIdForUpdate" resultType="com.example.booth.entity.HandoverItem">
+        SELECT * FROM handover_item WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="selectByBatchIdForUpdate" resultType="com.example.booth.entity.HandoverItem">
+        SELECT * FROM handover_item WHERE batch_id = #{batchId} ORDER BY id FOR UPDATE
+    </select>
+
+    <select id="selectItemsByBatchId" resultType="com.example.booth.entity.HandoverItem">
+        SELECT hi.*,
+               b.material            AS material,
+               b.dimensions          AS dimensions,
+               fs.store_name         AS from_store_name,
+               fa.area_name          AS from_area_name,
+               ts.store_name         AS to_store_name,
+               ta.area_name          AS to_area_name,
+               fins.store_name       AS final_store_name,
+               fina.area_name        AS final_area_name,
+               hb.status             AS batch_status,
+               hb.batch_no           AS batch_no,
+               hb.initiated_at       AS batch_initiated_at
+        FROM handover_item hi
+        LEFT JOIN booth b   ON hi.booth_id = b.id
+        LEFT JOIN store fs  ON hi.from_store_id = fs.id
+        LEFT JOIN area fa   ON hi.from_area_id = fa.id
+        LEFT JOIN handover_batch hb ON hi.batch_id = hb.id
+        LEFT JOIN store ts  ON hb.to_store_id = ts.id
+        LEFT JOIN area ta   ON hi.to_area_id = ta.id
+        LEFT JOIN store fins ON hi.final_store_id = fins.id
+        LEFT JOIN area fina  ON hi.final_area_id = fina.id
+        WHERE hi.batch_id = #{batchId}
+        ORDER BY hi.id
+    </select>
+
+    <select id="selectByBoothNo" resultType="com.example.booth.entity.HandoverItem">
+        SELECT hi.*,
+               b.material            AS material,
+               b.dimensions          AS dimensions,
+               fs.store_name         AS from_store_name,
+               fa.area_name          AS from_area_name,
+               ts.store_name         AS to_store_name,
+               ta.area_name          AS to_area_name,
+               fins.store_name       AS final_store_name,
+               fina.area_name        AS final_area_name,
+               hb.status             AS batch_status,
+               hb.batch_no           AS batch_no,
+               hb.initiated_at       AS batch_initiated_at
+        FROM handover_item hi
+        LEFT JOIN booth b   ON hi.booth_id = b.id
+        LEFT JOIN store fs  ON hi.from_store_id = fs.id
+        LEFT JOIN area fa   ON hi.from_area_id = fa.id
+        LEFT JOIN handover_batch hb ON hi.batch_id = hb.id
+        LEFT JOIN store ts  ON hb.to_store_id = ts.id
+        LEFT JOIN area ta   ON hi.to_area_id = ta.id
+        LEFT JOIN store fins ON hi.final_store_id = fins.id
+        LEFT JOIN area fina  ON hi.final_area_id = fina.id
+        WHERE hi.booth_no = #{boothNo}
+        ORDER BY hi.id DESC
+    </select>
+</mapper>
