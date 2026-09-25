@@ -3,33 +3,63 @@
 <mapper namespace="com.example.booth.mapper.BoothMapper">
     <select id="selectWithNames" resultType="com.example.booth.entity.Booth">
         SELECT b.*, cs.store_name as current_store_name, ca.area_name as current_area_name,
-               ist.store_name as initial_store_name, ia.area_name as initial_area_name
+               ist.store_name as initial_store_name, ia.area_name as initial_area_name,
+               hb.batch_no as active_batch_no,
+               CASE WHEN lk.booth_id IS NOT NULL THEN 1 ELSE 0 END as in_handover
         FROM booth b
         LEFT JOIN store cs ON b.current_store_id = cs.id
         LEFT JOIN area ca ON b.current_area_id = ca.id
         LEFT JOIN store ist ON b.initial_store_id = ist.id
         LEFT JOIN area ia ON b.initial_area_id = ia.id
+        LEFT JOIN booth_handover_lock lk ON lk.booth_id = b.id
+        LEFT JOIN handover_batch hb ON hb.id = lk.batch_id
         WHERE b.is_deleted = 0
         <if test="storeId != null">
             AND b.current_store_id = #{storeId}
+        </if>
+        <if test="status != null and status != ''">
+            AND b.status = #{status}
         </if>
         <if test="keyword != null and keyword != ''">
             AND (b.booth_no LIKE CONCAT('%', #{keyword}, '%') OR b.material LIKE CONCAT('%', #{keyword}, '%'))
         </if>
         ORDER BY b.created_at DESC
     </select>
-    
+
     <select id="selectByBoothNo" resultType="com.example.booth.entity.Booth">
         SELECT b.*, cs.store_name as current_store_name, ca.area_name as current_area_name,
-               ist.store_name as initial_store_name, ia.area_name as initial_area_name
+               ist.store_name as initial_store_name, ia.area_name as initial_area_name,
+               hb.batch_no as active_batch_no,
+               CASE WHEN lk.booth_id IS NOT NULL THEN 1 ELSE 0 END as in_handover
         FROM booth b
         LEFT JOIN store cs ON b.current_store_id = cs.id
         LEFT JOIN area ca ON b.current_area_id = ca.id
         LEFT JOIN store ist ON b.initial_store_id = ist.id
         LEFT JOIN area ia ON b.initial_area_id = ia.id
+        LEFT JOIN booth_handover_lock lk ON lk.booth_id = b.id
+        LEFT JOIN handover_batch hb ON hb.id = lk.batch_id
         WHERE b.booth_no = #{boothNo} AND b.is_deleted = 0
     </select>
     
+    <select id="selectByIdForUpdate" resultType="com.example.booth.entity.Booth">
+        SELECT * FROM booth WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="selectDetailById" resultType="com.example.booth.entity.Booth">
+        SELECT b.*, cs.store_name as current_store_name, ca.area_name as current_area_name,
+               ist.store_name as initial_store_name, ia.area_name as initial_area_name,
+               hb.batch_no as active_batch_no,
+               CASE WHEN lk.booth_id IS NOT NULL THEN 1 ELSE 0 END as in_handover
+        FROM booth b
+        LEFT JOIN store cs ON b.current_store_id = cs.id
+        LEFT JOIN area ca ON b.current_area_id = ca.id
+        LEFT JOIN store ist ON b.initial_store_id = ist.id
+        LEFT JOIN area ia ON b.initial_area_id = ia.id
+        LEFT JOIN booth_handover_lock lk ON lk.booth_id = b.id
+        LEFT JOIN handover_batch hb ON hb.id = lk.batch_id
+        WHERE b.id = #{id} AND b.is_deleted = 0
+    </select>
+
     <select id="selectByStoreIds" resultType="com.example.booth.entity.Booth">
         SELECT b.*, cs.store_name as current_store_name, ca.area_name as current_area_name
         FROM booth b

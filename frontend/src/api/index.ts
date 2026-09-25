@@ -14,6 +14,16 @@ request.interceptors.response.use(
     return Promise.reject(new Error(res.message || 'Error'))
   },
   (error) => {
+    // 后端并发冲突以 HTTP 409 返回：错误对象上携带 conflict 标记与消息，页面据此提示并刷新
+    if (error.response?.status === 409) {
+      const err = new Error(error.response.data?.message || '数据已被其他操作变更，请刷新后重试') as Error & { conflict?: boolean }
+      err.conflict = true
+      return Promise.reject(err)
+    }
+    const msg = error.response?.data?.message
+    if (msg) {
+      return Promise.reject(new Error(msg))
+    }
     return Promise.reject(error)
   }
 )
@@ -42,6 +52,7 @@ export interface Booth {
   material: string
   dimensions: string
   imageUrl: string
+  status?: string
   currentStoreId: number
   currentAreaId: number
   initialStoreId: number
@@ -50,6 +61,63 @@ export interface Booth {
   currentAreaName?: string
   initialStoreName?: string
   initialAreaName?: string
+  activeBatchNo?: string | null
+  inHandover?: boolean
+}
+
+export type HandoverItemStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED'
+export type HandoverBatchStatus = 'PENDING' | 'FINISHED' | 'REVOKED'
+export type HandoverResult = 'ALL_ACCEPTED' | 'ALL_REJECTED' | 'PARTIAL'
+
+export interface HandoverBatchItem {
+  id: number
+  batchId: number
+  boothId: number
+  boothNo: string
+  snapshotStoreId: number
+  snapshotAreaId?: number
+  snapshotStatus: string
+  itemStatus: HandoverItemStatus
+  targetAreaId?: number
+  rejectReason?: string
+  verifyOperator?: string
+  verifiedAt?: string
+  createdAt: string
+  material?: string
+  dimensions?: string
+  snapshotStoreName?: string
+  snapshotAreaName?: string
+  targetAreaName?: string
+  finalStoreName?: string
+  finalAreaName?: string
+}
+
+export interface HandoverBatch {
+  id: number
+  batchNo: string
+  fromStoreId: number
+  toStoreId: number
+  status: HandoverBatchStatus
+  totalCount: number
+  processedCount: number
+  acceptedCount: number
+  rejectedCount: number
+  result?: HandoverResult | null
+  dispatchOperator?: string
+  dispatchedAt?: string
+  closedAt?: string
+  revokedAt?: string
+  revokeOperator?: string
+  remark?: string
+  createdAt: string
+  fromStoreName?: string
+  toStoreName?: string
+  items?: HandoverBatchItem[]
+}
+
+export interface HandoverVerifyResponse {
+  closed: boolean
+  batch: HandoverBatch
 }
 
 export interface TransferRecord {
@@ -62,6 +130,9 @@ export interface TransferRecord {
   transferDate: string
   remark: string
   operator: string
+  handoverBatchId?: number | null
+  handoverBatchNo?: string | null
+  handoverItemResult?: HandoverItemStatus | null
   fromStoreName?: string
   fromAreaName?: string
   toStoreName?: string
@@ -96,13 +167,26 @@ export const storeApi = {
 }
 
 export const boothApi = {
-  getList: (storeId?: number, keyword?: string) => request.get('/booths', { params: { storeId, keyword } }) as Promise<Booth[]>,
+  getList: (storeId?: number, keyword?: string, status?: string) =>
+    request.get('/booths', { params: { storeId, keyword, status } }) as Promise<Booth[]>,
   getById: (id: number) => request.get(`/booths/${id}`) as Promise<Booth>,
   getByNo: (boothNo: string) => request.get(`/booths/by-no/${boothNo}`) as Promise<Booth>,
   getDimensions: () => request.get('/booths/dimensions') as Promise<string[]>,
   create: (data: Partial<Booth>) => request.post('/booths', data) as Promise<Booth>,
   update: (id: number, data: Partial<Booth>) => request.put(`/booths/${id}`, data) as Promise<Booth>,
   delete: (id: number) => request.delete(`/booths/${id}`) as Promise<void>
+}
+
+export const handoverApi = {
+  list: (params: { fromStoreId?: number, toStoreId?: number, status?: string }) =>
+    request.get('/handover-batches', { params }) as Promise<HandoverBatch[]>,
+  detail: (id: number) => request.get(`/handover-batches/${id}`) as Promise<HandoverBatch>,
+  create: (data: { boothIds: number[], toStoreId: number, operator?: string, remark?: string }) =>
+    request.post('/handover-batches', data) as Promise<HandoverBatch>,
+  verify: (id: number, data: { itemId: number, result: 'ACCEPTED' | 'REJECTED', targetAreaId?: number, rejectReason?: string, operator?: string }) =>
+    request.post(`/handover-batches/${id}/items/verify`, data) as Promise<HandoverVerifyResponse>,
+  revoke: (id: number, operator?: string) =>
+    request.post(`/handover-batches/${id}/revoke`, { operator }) as Promise<void>
 }
 
 export const transferApi = {

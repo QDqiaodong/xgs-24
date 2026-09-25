@@ -1,8 +1,11 @@
 package com.example.booth.service.impl;
 
+import com.example.booth.common.BusinessException;
 import com.example.booth.entity.Booth;
+import com.example.booth.entity.BoothHandoverLock;
 import com.example.booth.entity.Store;
 import com.example.booth.entity.TransferRecord;
+import com.example.booth.mapper.BoothHandoverLockMapper;
 import com.example.booth.mapper.BoothMapper;
 import com.example.booth.mapper.StoreMapper;
 import com.example.booth.mapper.TransferRecordMapper;
@@ -22,18 +25,36 @@ public class TransferServiceImpl implements TransferService {
     private final TransferRecordMapper transferRecordMapper;
     private final BoothMapper boothMapper;
     private final StoreMapper storeMapper;
-    
+    private final BoothHandoverLockMapper handoverLockMapper;
+
+    /**
+     * 旧的单件调配仍然可用，但卡座若已处于未结束交接批次、正在维修或已停用，则不允许直接调配，
+     * 避免批次快照与卡座真实位置不一致。
+     */
+    private void assertTransferable(Booth booth) {
+        if (handoverLockMapper.selectById(booth.getId()) != null) {
+            throw new BusinessException("卡座 " + booth.getBoothNo() + " 正在交接批次中，批次结束前不能单件调配");
+        }
+        if ("MAINTENANCE".equals(booth.getStatus())) {
+            throw new BusinessException("卡座 " + booth.getBoothNo() + " 正在维修，不能调配");
+        }
+        if ("DISABLED".equals(booth.getStatus())) {
+            throw new BusinessException("卡座 " + booth.getBoothNo() + " 已停用，不能调配");
+        }
+    }
+
     @Override
     @Transactional
     public TransferRecord createTransfer(TransferRecord record) {
         Booth booth = boothMapper.selectByBoothNo(record.getBoothNo());
         if (booth != null) {
+            assertTransferable(booth);
             record.setFromStoreId(booth.getCurrentStoreId());
             record.setFromAreaId(booth.getCurrentAreaId());
             record.setTransferDate(record.getTransferDate() != null ? record.getTransferDate() : LocalDate.now());
-            
+
             transferRecordMapper.insert(record);
-            
+
             booth.setCurrentStoreId(record.getToStoreId());
             booth.setCurrentAreaId(record.getToAreaId());
             boothMapper.updateById(booth);
@@ -62,6 +83,7 @@ public class TransferServiceImpl implements TransferService {
         for (String boothNo : boothNos) {
             Booth booth = boothMapper.selectByBoothNo(boothNo);
             if (booth != null) {
+                assertTransferable(booth);
                 TransferRecord record = new TransferRecord();
                 record.setBoothNo(boothNo);
                 record.setFromStoreId(booth.getCurrentStoreId());

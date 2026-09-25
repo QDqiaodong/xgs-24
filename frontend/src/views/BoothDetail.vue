@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { boothApi, transferApi, type Booth, type TransferRecord } from '@/api'
+import { boothApi, transferApi, handoverApi, type Booth, type TransferRecord } from '@/api'
+import { boothStatusText, boothStatusClass } from '@/utils/labels'
 import {
   ArrowLeft,
   Monitor as Armchair,
   MapLocation,
   Calendar,
   User,
-  RefreshRight
+  RefreshRight,
+  Document,
+  Link
 } from '@element-plus/icons-vue'
 
 const route = useRoute()
@@ -30,9 +33,22 @@ const loadBooth = async () => {
   }
 }
 
+const goBatch = async (batchId?: number | null) => {
+  if (!batchId) return
+  router.push(`/handover/${batchId}`)
+}
+
+const viewActiveBatch = async () => {
+  // 卡座处于未结束批次时，从批次列表按来源门店+待接收定位到所属批次
+  if (!booth.value) return
+  const list = await handoverApi.list({ fromStoreId: booth.value.currentStoreId, status: 'PENDING' })
+  const found = list.find(b => b.batchNo === booth.value?.activeBatchNo)
+  if (found) router.push(`/handover/${found.id}`)
+}
+
 const handleSearch = async () => {
   if (!searchBoothNo.value.trim()) return
-  
+
   try {
     searchResult.value = await boothApi.getByNo(searchBoothNo.value.trim())
     if (searchResult.value) {
@@ -79,10 +95,20 @@ const goBack = () => {
     <div v-if="booth" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div class="lg:col-span-2 space-y-6">
         <div class="bg-white rounded-lg card-shadow p-6">
-          <h2 class="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
+          <h2 class="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2 flex-wrap">
             <Armchair class="w-6 h-6 text-primary-600" />
             {{ booth.boothNo }}
+            <span :class="['px-2 py-0.5 rounded text-xs', boothStatusClass(booth.status)]">{{ boothStatusText(booth.status) }}</span>
+            <span v-if="booth.inHandover" class="px-2 py-0.5 rounded text-xs bg-orange-100 text-orange-700">交接中</span>
           </h2>
+
+          <div v-if="booth.inHandover"
+            class="mb-4 px-4 py-3 bg-orange-50 border border-orange-200 rounded-lg flex items-center justify-between">
+            <span class="text-sm text-orange-700">该卡座属于未结束批次：{{ booth.activeBatchNo }}</span>
+            <button @click="viewActiveBatch" class="flex items-center gap-1 text-orange-700 hover:underline text-sm">
+              <Link class="w-4 h-4" /> 查看批次
+            </button>
+          </div>
           
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="space-y-4">
@@ -183,11 +209,27 @@ const goBack = () => {
                   
                   <div v-if="record.remark" class="mt-3 pt-3 border-t border-gray-200">
                     <div class="flex items-center gap-2 text-sm text-gray-600">
-                      <FileText class="w-4 h-4" />
+                      <Document class="w-4 h-4" />
                       <span>{{ record.remark }}</span>
                     </div>
                   </div>
-                  
+
+                  <div v-if="record.handoverBatchId" class="mt-2 flex items-center gap-2">
+                    <button
+                      @click="goBatch(record.handoverBatchId)"
+                      class="flex items-center gap-1 text-sm text-primary-600 hover:underline"
+                    >
+                      <Link class="w-4 h-4" />
+                      所属交接批次：{{ record.handoverBatchNo }}
+                      <span :class="[
+                        'px-1.5 py-0.5 rounded text-xs',
+                        record.handoverItemResult === 'ACCEPTED' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                      ]">
+                        {{ record.handoverItemResult === 'ACCEPTED' ? '批次内已接收' : '批次内已拒收' }}
+                      </span>
+                    </button>
+                  </div>
+
                   <div class="mt-2 flex items-center gap-2 text-sm text-gray-500">
                     <User class="w-4 h-4" />
                     <span>操作人：{{ record.operator || 'admin' }}</span>
@@ -219,16 +261,19 @@ const goBack = () => {
           <h3 class="text-lg font-semibold text-gray-800 mb-4">资产信息</h3>
           <div class="space-y-3">
             <div class="flex justify-between py-2 border-b border-gray-100">
-              <span class="text-gray-500">状态</span>
-              <span :class="[
-                'px-2 py-1 rounded text-sm',
-                transferHistory.length > 0 ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'
-              ]">
-                {{ transferHistory.length > 0 ? '已调配' : '未调配' }}
+              <span class="text-gray-500">资产状态</span>
+              <span :class="['px-2 py-1 rounded text-sm', boothStatusClass(booth.status)]">
+                {{ boothStatusText(booth.status) }}
               </span>
             </div>
             <div class="flex justify-between py-2 border-b border-gray-100">
-              <span class="text-gray-500">调配次数</span>
+              <span class="text-gray-500">交接状态</span>
+              <span :class="['px-2 py-1 rounded text-sm', booth.inHandover ? 'bg-orange-100 text-orange-700' : 'bg-gray-100 text-gray-600']">
+                {{ booth.inHandover ? `批次 ${booth.activeBatchNo}` : '空闲' }}
+              </span>
+            </div>
+            <div class="flex justify-between py-2 border-b border-gray-100">
+              <span class="text-gray-500">历史调配次数</span>
               <span class="font-medium text-gray-800">{{ transferHistory.length }}</span>
             </div>
             <div class="flex justify-between py-2">

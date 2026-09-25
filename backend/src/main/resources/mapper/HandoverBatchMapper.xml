@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.booth.mapper.HandoverBatchMapper">
+
+    <resultMap id="batchWithItemsMap" type="com.example.booth.entity.HandoverBatch">
+        <id property="id" column="id"/>
+        <result property="batchNo" column="batch_no"/>
+        <result property="fromStoreId" column="from_store_id"/>
+        <result property="toStoreId" column="to_store_id"/>
+        <result property="status" column="status"/>
+        <result property="totalCount" column="total_count"/>
+        <result property="processedCount" column="processed_count"/>
+        <result property="acceptedCount" column="accepted_count"/>
+        <result property="rejectedCount" column="rejected_count"/>
+        <result property="result" column="result"/>
+        <result property="dispatchOperator" column="dispatch_operator"/>
+        <result property="dispatchedAt" column="dispatched_at"/>
+        <result property="closedAt" column="closed_at"/>
+        <result property="revokedAt" column="revoked_at"/>
+        <result property="revokeOperator" column="revoke_operator"/>
+        <result property="remark" column="remark"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="fromStoreName" column="from_store_name"/>
+        <result property="toStoreName" column="to_store_name"/>
+        <collection property="items" ofType="com.example.booth.entity.HandoverBatchItem">
+            <id property="id" column="item_id"/>
+            <result property="batchId" column="item_batch_id"/>
+            <result property="boothId" column="booth_id"/>
+            <result property="boothNo" column="item_booth_no"/>
+            <result property="snapshotStoreId" column="snapshot_store_id"/>
+            <result property="snapshotAreaId" column="snapshot_area_id"/>
+            <result property="snapshotStatus" column="snapshot_status"/>
+            <result property="itemStatus" column="item_status"/>
+            <result property="targetAreaId" column="target_area_id"/>
+            <result property="rejectReason" column="reject_reason"/>
+            <result property="verifyOperator" column="verify_operator"/>
+            <result property="verifiedAt" column="verified_at"/>
+            <result property="createdAt" column="item_created_at"/>
+            <result property="material" column="material"/>
+            <result property="dimensions" column="dimensions"/>
+            <result property="snapshotStoreName" column="snapshot_store_name"/>
+            <result property="snapshotAreaName" column="snapshot_area_name"/>
+            <result property="targetAreaName" column="target_area_name"/>
+            <result property="finalStoreName" column="final_store_name"/>
+            <result property="finalAreaName" column="final_area_name"/>
+        </collection>
+    </resultMap>
+
+    <select id="selectBatchList" resultType="com.example.booth.entity.HandoverBatch">
+        SELECT hb.*, fs.store_name AS from_store_name, ts.store_name AS to_store_name
+        FROM handover_batch hb
+        LEFT JOIN store fs ON hb.from_store_id = fs.id
+        LEFT JOIN store ts ON hb.to_store_id = ts.id
+        WHERE 1=1
+        <if test="fromStoreId != null">AND hb.from_store_id = #{fromStoreId}</if>
+        <if test="toStoreId != null">AND hb.to_store_id = #{toStoreId}</if>
+        <if test="status != null and status != ''">AND hb.status = #{status}</if>
+        ORDER BY hb.created_at DESC, hb.id DESC
+    </select>
+
+    <sql id="detailColumns">
+        hb.*,
+        fs.store_name AS from_store_name,
+        ts.store_name AS to_store_name,
+        hbi.id AS item_id,
+        hbi.batch_id AS item_batch_id,
+        hbi.booth_id AS booth_id,
+        hbi.booth_no AS item_booth_no,
+        hbi.snapshot_store_id,
+        hbi.snapshot_area_id,
+        hbi.snapshot_status,
+        hbi.item_status,
+        hbi.target_area_id,
+        hbi.reject_reason,
+        hbi.verify_operator,
+        hbi.verified_at,
+        hbi.created_at AS item_created_at,
+        b.material,
+        b.dimensions,
+        ss.store_name AS snapshot_store_name,
+        sa.area_name AS snapshot_area_name,
+        ta.area_name AS target_area_name,
+        CASE WHEN hbi.item_status = 'ACCEPTED' THEN ts.store_name ELSE fs.store_name END AS final_store_name,
+        CASE WHEN hbi.item_status = 'ACCEPTED' THEN ta.area_name
+             WHEN hbi.item_status = 'REJECTED' THEN sa.area_name
+             ELSE NULL END AS final_area_name
+    </sql>
+
+    <select id="selectDetailById" resultMap="batchWithItemsMap">
+        SELECT <include refid="detailColumns"/>
+        FROM handover_batch hb
+        LEFT JOIN handover_batch_item hbi ON hbi.batch_id = hb.id
+        LEFT JOIN store fs ON hb.from_store_id = fs.id
+        LEFT JOIN store ts ON hb.to_store_id = ts.id
+        LEFT JOIN booth b ON hbi.booth_id = b.id
+        LEFT JOIN store ss ON hbi.snapshot_store_id = ss.id
+        LEFT JOIN area sa ON hbi.snapshot_area_id = sa.id
+        LEFT JOIN area ta ON hbi.target_area_id = ta.id
+        WHERE hb.id = #{id}
+        ORDER BY hbi.id
+    </select>
+
+    <select id="selectByIdForUpdate" resultType="com.example.booth.entity.HandoverBatch">
+        SELECT * FROM handover_batch WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <update id="updateProgress">
+        UPDATE handover_batch
+        SET processed_count = (
+                SELECT COUNT(1) FROM (
+                    SELECT 1 FROM handover_batch_item
+                    WHERE batch_id = #{id} AND item_status IN ('ACCEPTED', 'REJECTED')
+                ) t1
+            ),
+            accepted_count = (
+                SELECT COUNT(1) FROM (
+                    SELECT 1 FROM handover_batch_item
+                    WHERE batch_id = #{id} AND item_status = 'ACCEPTED'
+                ) t2
+            ),
+            rejected_count = (
+                SELECT COUNT(1) FROM (
+                    SELECT 1 FROM handover_batch_item
+                    WHERE batch_id = #{id} AND item_status = 'REJECTED'
+                ) t3
+            )
+        WHERE id = #{id}
+    </update>
+
+    <update id="closeIfAllProcessed">
+        UPDATE handover_batch
+        SET status = 'FINISHED',
+            result = #{result},
+            processed_count = #{total},
+            accepted_count = #{accepted},
+            rejected_count = #{rejected},
+            closed_at = NOW()
+        WHERE id = #{id}
+          AND status = 'PENDING'
+          AND total_count = #{total}
+          AND #{total} = (SELECT COUNT(1) FROM (
+              SELECT 1 FROM handover_batch_item
+              WHERE batch_id = #{id} AND item_status IN ('ACCEPTED', 'REJECTED')
+          ) AS processed_items)
+    </update>
+</mapper>

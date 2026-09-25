@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.booth.mapper.HandoverBatchItemMapper">
+
+    <resultMap id="itemDetailMap" type="com.example.booth.entity.HandoverBatchItem">
+        <id property="id" column="id"/>
+        <result property="batchId" column="batch_id"/>
+        <result property="boothId" column="booth_id"/>
+        <result property="boothNo" column="booth_no"/>
+        <result property="snapshotStoreId" column="snapshot_store_id"/>
+        <result property="snapshotAreaId" column="snapshot_area_id"/>
+        <result property="snapshotStatus" column="snapshot_status"/>
+        <result property="itemStatus" column="item_status"/>
+        <result property="targetAreaId" column="target_area_id"/>
+        <result property="rejectReason" column="reject_reason"/>
+        <result property="verifyOperator" column="verify_operator"/>
+        <result property="verifiedAt" column="verified_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="material" column="material"/>
+        <result property="dimensions" column="dimensions"/>
+        <result property="snapshotStoreName" column="snapshot_store_name"/>
+        <result property="snapshotAreaName" column="snapshot_area_name"/>
+        <result property="targetAreaName" column="target_area_name"/>
+        <result property="finalStoreName" column="final_store_name"/>
+        <result property="finalAreaName" column="final_area_name"/>
+    </resultMap>
+
+    <select id="selectItemsByBatchId" resultMap="itemDetailMap">
+        SELECT hbi.*, b.material, b.dimensions,
+               ss.store_name AS snapshot_store_name,
+               sa.area_name AS snapshot_area_name,
+               ta.area_name AS target_area_name,
+               CASE WHEN hbi.item_status = 'ACCEPTED' THEN hb.to_store_id
+                    ELSE hbi.snapshot_store_id END AS final_store_id,
+               CASE WHEN hbi.item_status = 'ACCEPTED' THEN tstore.store_name
+                    ELSE ss.store_name END AS final_store_name,
+               CASE WHEN hbi.item_status = 'ACCEPTED' THEN ta.area_name
+                    WHEN hbi.item_status = 'REJECTED' THEN sa.area_name
+                    ELSE NULL END AS final_area_name
+        FROM handover_batch_item hbi
+        LEFT JOIN booth b ON hbi.booth_id = b.id
+        LEFT JOIN store ss ON hbi.snapshot_store_id = ss.id
+        LEFT JOIN area sa ON hbi.snapshot_area_id = sa.id
+        LEFT JOIN area ta ON hbi.target_area_id = ta.id
+        LEFT JOIN handover_batch hb ON hb.id = hbi.batch_id
+        LEFT JOIN store tstore ON hb.to_store_id = tstore.id
+        WHERE hbi.batch_id = #{batchId}
+        ORDER BY hbi.id
+    </select>
+
+    <select id="selectByIdForUpdate" resultType="com.example.booth.entity.HandoverBatchItem">
+        SELECT * FROM handover_batch_item WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <update id="submitItemResult">
+        UPDATE handover_batch_item
+        SET item_status = #{itemStatus},
+            target_area_id = #{targetAreaId},
+            reject_reason = #{rejectReason},
+            verify_operator = #{operator},
+            verified_at = NOW()
+        WHERE id = #{id}
+          AND item_status = 'PENDING'
+    </update>
+</mapper>

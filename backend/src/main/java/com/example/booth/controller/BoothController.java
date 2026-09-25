@@ -18,8 +18,9 @@ public class BoothController {
     @GetMapping
     public Result<List<Booth>> getBooths(
             @RequestParam(required = false) Long storeId,
-            @RequestParam(required = false) String keyword) {
-        return Result.success(boothService.getBooths(storeId, keyword));
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status) {
+        return Result.success(boothService.getBooths(storeId, keyword, status));
     }
     
     @GetMapping("/{id}")

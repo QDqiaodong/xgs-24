@@ -11,6 +11,7 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
       - ./backend/src/main/resources/sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./backend/src/main/resources/sql/handover_tables.sql:/docker-entrypoint-initdb.d/handover_tables.sql
     restart: unless-stopped
 
   redis:

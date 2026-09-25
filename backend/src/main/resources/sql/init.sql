@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS booth (
     material VARCHAR(50) COMMENT '材质',
     dimensions VARCHAR(100) COMMENT '尺寸规格',
     image_url VARCHAR(500) COMMENT '实拍图URL',
+    status VARCHAR(20) NOT NULL DEFAULT 'IN_USE' COMMENT '状态：IN_USE在用/MAINTENANCE维修中/DISABLED停用',
     current_store_id BIGINT NOT NULL COMMENT '当前门店ID',
     current_area_id BIGINT COMMENT '当前区域ID',
     initial_store_id BIGINT NOT NULL COMMENT '初始门店ID',
@@ -54,12 +55,17 @@ CREATE TABLE IF NOT EXISTS transfer_record (
     transfer_date DATE NOT NULL COMMENT '调配日期',
     remark VARCHAR(500) COMMENT '备注',
     operator VARCHAR(50) COMMENT '操作人',
+    handover_batch_id BIGINT DEFAULT NULL COMMENT '交接批次ID（历史单件调配为空）',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     INDEX idx_booth_no (booth_no),
     INDEX idx_from_store_id (from_store_id),
     INDEX idx_to_store_id (to_store_id),
-    INDEX idx_transfer_date (transfer_date)
+    INDEX idx_transfer_date (transfer_date),
+    INDEX idx_handover_batch_id (handover_batch_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='调配记录表';
+
+-- 交接批次相关新表定义统一维护在 handover_tables.sql（应用启动迁移也复用该文件）
+SOURCE /docker-entrypoint-initdb.d/handover_tables.sql;
 
 INSERT INTO store (store_name, store_code, address, parent_id) VALUES 
 ('北京总部', 'BJ-HQ', '北京市朝阳区建国路88号', 0),

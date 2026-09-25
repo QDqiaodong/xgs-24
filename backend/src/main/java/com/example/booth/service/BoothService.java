@@ -5,7 +5,7 @@ import com.example.booth.entity.Booth;
 import java.util.List;
 
 public interface BoothService {
-    List<Booth> getBooths(Long storeId, String keyword);
+    List<Booth> getBooths(Long storeId, String keyword, String status);
     
     Booth getBoothById(Long id);
     

@@ -6,6 +6,7 @@ import {
   Shop,
   Monitor as Armchair,
   RefreshRight,
+  Connection,
   Menu,
   Close
 } from '@element-plus/icons-vue'
@@ -18,7 +19,8 @@ const menuItems = [
   { path: '/', name: '仪表盘', icon: Monitor },
   { path: '/stores', name: '门店区域管理', icon: Shop },
   { path: '/booths', name: '卡座管理', icon: Armchair },
-  { path: '/transfer', name: '调配登记', icon: RefreshRight }
+  { path: '/transfer', name: '调配登记', icon: RefreshRight },
+  { path: '/handover', name: '交接批次', icon: Connection }
 ]
 
 const toggleCollapse = () => {
@@ -46,8 +48,8 @@ const toggleCollapse = () => {
           @click="router.push(item.path)"
           :class="[
             'flex items-center px-4 py-3 cursor-pointer transition-colors',
-            route.path === item.path 
-              ? 'bg-primary-700 text-white' 
+            (item.path === '/' ? route.path === '/' : route.path.startsWith(item.path))
+              ? 'bg-primary-700 text-white'
               : 'text-gray-300 hover:bg-primary-700'
           ]"
         >
@@ -67,7 +69,7 @@ const toggleCollapse = () => {
     <main class="flex-1 flex flex-col overflow-hidden">
       <header class="h-14 bg-white border-b border-gray-200 flex items-center justify-between px-6 shadow-sm">
         <h1 class="text-lg font-semibold text-gray-800">
-          {{ menuItems.find(i => i.path === route.path)?.name || '仪表盘' }}
+          {{ menuItems.find(i => i.path === '/' ? route.path === '/' : route.path.startsWith(i.path))?.name || '仪表盘' }}
         </h1>
         <div class="flex items-center gap-4">
           <span class="text-gray-600 text-sm">后勤管理员</span>

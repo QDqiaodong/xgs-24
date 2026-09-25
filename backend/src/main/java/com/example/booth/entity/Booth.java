@@ -21,7 +21,10 @@ public class Booth {
     private String dimensions;
     
     private String imageUrl;
-    
+
+    /** 状态：IN_USE 在用 / MAINTENANCE 维修中 / DISABLED 停用 */
+    private String status;
+
     private Long currentStoreId;
     
     private Long currentAreaId;
@@ -47,4 +50,12 @@ public class Booth {
     
     @TableField(exist = false)
     private String initialAreaName;
+
+    /** 当前占用该卡座的未结束批次编号（无则为空，列表辅助展示） */
+    @TableField(exist = false)
+    private String activeBatchNo;
+
+    /** 是否处于未结束交接批次中 */
+    @TableField(exist = false)
+    private Boolean inHandover;
 }
